@@ -18,7 +18,7 @@ Reusable, fail-closed GitHub Actions security workflow. It centralizes source-co
 - OpenSSF Scorecard and pull-request Dependency Review.
 - Optional release archive and OCI image scanning with ClamAV, Trivy, Syft, and Grype.
 
-Every required scanner is enforced by a fail-closed gate. A failed, missing, or skipped required scan fails the reusable workflow. Reports are uploaded as workflow artifacts. Findings are not automatically deleted or modified.
+Every required scanner is enforced by a fail-closed gate. A failed, missing, or skipped required scan fails the reusable workflow. Reports (including SARIF outputs) are uploaded as workflow artifacts. Scorecard publication to the external Scorecard service and CodeQL upload to GitHub code scanning are disabled so the reusable workflow can run with read-only caller permissions. Findings are not automatically deleted or modified.
 
 ## Use from another repository
 
@@ -31,8 +31,6 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-      security-events: write
-      id-token: write
     uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@f717443dee3dad57987e268bc7e05c7e7fa0a990
     with:
       scan_source: true
