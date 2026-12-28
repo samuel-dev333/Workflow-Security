@@ -111,7 +111,7 @@ jobs:
           exit-code: "1"
           format: json
           output: trivy-source.json
-          version: 0.77.0
+          version: v0.77.0
           cache: true
           skip-dirs: trivy
           timeout: 40m
@@ -149,7 +149,7 @@ jobs:
           min-severity: high
           strict-collection: true
           advanced-security: true
-          annotations: true
+          annotations: false
       - name: Super-Linter workflow and YAML validation
         id: superlinter
         if: always()
@@ -312,7 +312,7 @@ jobs:
           exit-code: "1"
           format: json
           output: trivy-artifact-filesystem.json
-          version: 0.77.0
+          version: v0.77.0
           cache: true
           timeout: 30m
       - name: Trivy OCI image scan
@@ -329,7 +329,7 @@ jobs:
           exit-code: "1"
           format: json
           output: trivy-artifact-image.json
-          version: 0.77.0
+          version: v0.77.0
           cache: false
           timeout: 30m
       - name: Generate release package CycloneDX SBOM
