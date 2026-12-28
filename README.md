@@ -54,8 +54,6 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-      security-events: write
-      id-token: write
     uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@f717443dee3dad57987e268bc7e05c7e7fa0a990
     with:
       scan_source: false
