@@ -33,7 +33,7 @@ jobs:
       pull-requests: read
       security-events: write
       id-token: write
-    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@06920c1183fb9b036ce7a5caba37cea94294d50a
+    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@f717443dee3dad57987e268bc7e05c7e7fa0a990
     with:
       scan_source: true
 ```
@@ -58,7 +58,7 @@ jobs:
       pull-requests: read
       security-events: write
       id-token: write
-    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@06920c1183fb9b036ce7a5caba37cea94294d50a
+    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@f717443dee3dad57987e268bc7e05c7e7fa0a990
     with:
       scan_source: false
       scan_artifact: true
