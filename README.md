@@ -1,5 +1,6 @@
-# Workflow-Security
+# Workflow-Security 1.26.1.1
 
+**Version:** `1.26.1.1` (also recorded in `VERSION`).  
 **License:** [Apache License 2.0](LICENSE) (`Apache-2.0`).
 
 Reusable, fail-closed GitHub Actions security workflow. It centralizes source-code and supply-chain checks, optional CodeQL analysis, release-artifact scanning, OpenSSF Scorecard, and Dependency Review.
@@ -31,7 +32,7 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@f717443dee3dad57987e268bc7e05c7e7fa0a990
+    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@6c41ebd87a6d6864a5bbea1e5bae7b82075505c7
     with:
       scan_source: true
 ```
@@ -54,7 +55,7 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@f717443dee3dad57987e268bc7e05c7e7fa0a990
+    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@6c41ebd87a6d6864a5bbea1e5bae7b82075505c7
     with:
       scan_source: false
       scan_artifact: true
