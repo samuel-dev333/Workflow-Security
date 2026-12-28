@@ -508,7 +508,8 @@ jobs:
       - dependency-review
     if: always()
     runs-on: ubuntu-26.04
-    permissions: {}
+    permissions:
+      actions: read
     steps:
       - name: Reject failed, missing, or skipped required stages
         shell: bash
@@ -525,12 +526,17 @@ jobs:
           DEPENDENCY_REVIEW_RESULT: ${{ needs.dependency-review.result }}
           UPSTREAM_RESULTS: ${{ inputs.upstream_results }}
           REQUIRED_UPSTREAM_JOBS: ${{ inputs.required_upstream_jobs }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import json
           import os
           import sys
+          import urllib.error
+          import urllib.request
 
           expected = {"scorecard": os.environ["SCORECARD_RESULT"]}
           if os.environ["SOURCE_ENABLED"].lower() == "true":
@@ -550,25 +556,68 @@ jobs:
 
           try:
               upstream = json.loads(os.environ.get("UPSTREAM_RESULTS", "{}") or "{}")
+              required = json.loads(os.environ.get("REQUIRED_UPSTREAM_JOBS", "{}") or "{}")
           except json.JSONDecodeError as exc:
-              print(f"::error::Invalid upstream results JSON: {exc}")
+              print(f"::error::Invalid upstream stage JSON: {exc}")
               sys.exit(1)
 
-          required = [
-              item.strip()
-              for item in os.environ.get("REQUIRED_UPSTREAM_JOBS", "").split(",")
-              if item.strip()
-          ]
-          for name in required:
-              result = upstream.get(name, {}).get("result")
-              print(f"UPSTREAM_STAGE {name}={result}")
+          if not isinstance(required, dict):
+              print("::error::REQUIRED_UPSTREAM_JOBS must be a JSON object mapping job IDs to display names.")
+              sys.exit(1)
+
+          for job_id, display_name in required.items():
+              result = upstream.get(job_id, {}).get("result")
+              print(f"UPSTREAM_STAGE {job_id}={result} ({display_name})")
               if result != "success":
-                  failed.append(f"upstream job {name} ended as {result}, expected success")
+                  failed.append(f"upstream job {job_id} ended as {result}, expected success")
+
+          if required:
+              repository = os.environ["GITHUB_REPOSITORY"]
+              run_id = os.environ["GITHUB_RUN_ID"]
+              token = os.environ["GITHUB_TOKEN"]
+              url = f"https://api.github.com/repos/{repository}/actions/runs/{run_id}/jobs?per_page=100"
+              request = urllib.request.Request(
+                  url,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": f"Bearer {token}",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      api_jobs = json.load(response).get("jobs", [])
+              except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as exc:
+                  print(f"::error::Could not inspect upstream job steps through GitHub Actions API: {exc}")
+                  sys.exit(1)
+
+              for job_id, display_name in required.items():
+                  matches = [job for job in api_jobs if job.get("name") == display_name]
+                  if len(matches) != 1:
+                      failed.append(
+                          f"could not uniquely identify required upstream job {job_id} "
+                          f"by display name {display_name!r} (matches={len(matches)})"
+                      )
+                      continue
+                  job = matches[0]
+                  if job.get("status") != "completed" or job.get("conclusion") != "success":
+                      failed.append(
+                          f"upstream job {job_id} status={job.get('status')} "
+                          f"conclusion={job.get('conclusion')}"
+                      )
+                  for step in job.get("steps", []):
+                      step_name = step.get("name", "<unnamed step>")
+                      conclusion = step.get("conclusion")
+                      print(f"UPSTREAM_STEP {job_id}/{step_name}={conclusion}")
+                      if conclusion != "success":
+                          failed.append(
+                              f"upstream step {job_id}/{step_name} ended as {conclusion}, expected success"
+                          )
 
           if failed:
               for message in failed:
                   print(f"::error::{message}")
               sys.exit(1)
 
-          print("All required project and Workflow-Security stages completed successfully.")
+          print("All required project steps and Workflow-Security stages completed successfully.")
           PY

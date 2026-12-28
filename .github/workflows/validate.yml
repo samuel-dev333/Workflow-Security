@@ -63,4 +63,4 @@ jobs:
     with:
       scan_source: true
       upstream_results: ${{ toJSON(needs) }}
-      required_upstream_jobs: repository-preflight
+      required_upstream_jobs: '{"repository-preflight":"Project preflight before security"}'

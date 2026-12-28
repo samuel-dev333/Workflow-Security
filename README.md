@@ -1,6 +1,6 @@
-# Workflow-Security 1.26.4.1
+# Workflow-Security 1.26.5.1
 
-**Version:** `1.26.4.1` (also recorded in `VERSION`).  
+**Version:** `1.26.5.1` (also recorded in `VERSION`).  
 **License:** [Apache License 2.0](LICENSE) (`Apache-2.0`).
 
 Reusable, fail-closed GitHub Actions security workflow. It centralizes source-code and supply-chain checks, optional CodeQL analysis, release-artifact scanning, OpenSSF Scorecard, and Dependency Review.
@@ -19,7 +19,7 @@ Reusable, fail-closed GitHub Actions security workflow. It centralizes source-co
 - OpenSSF Scorecard and pull-request Dependency Review.
 - Optional release archive and OCI image scanning with ClamAV, Trivy, Syft, and Grype.
 
-Every required scanner is enforced by a fail-closed gate. A failed, missing, or skipped required scan fails the reusable workflow. Reports (including SARIF outputs) are uploaded as workflow artifacts. zizmor SARIF is also uploaded to GitHub code scanning, so callers must grant `security-events: write`. Scorecard publication to the external Scorecard service and CodeQL's direct upload remain disabled. Findings are not automatically deleted or modified.
+Every required scanner is enforced by a fail-closed gate. A failed, missing, or skipped required scan fails the reusable workflow. The final gate also queries the caller's Actions run and rejects any failed or skipped step in each required upstream job. Reports (including SARIF outputs) are uploaded as workflow artifacts. zizmor SARIF is also uploaded to GitHub code scanning, so callers must grant `security-events: write`. Scorecard publication to the external Scorecard service and CodeQL's direct upload remain disabled. Findings are not automatically deleted or modified.
 
 ## Use from another repository
 
@@ -39,7 +39,7 @@ jobs:
     with:
       scan_source: true
       upstream_results: ${{ toJSON(needs) }}
-      required_upstream_jobs: build-and-test
+      required_upstream_jobs: '{"build-and-test":"Build and test"}'
 ```
 
 The caller workflow controls when the audit runs (push, pull request, schedule, or manual dispatch).
@@ -68,7 +68,7 @@ jobs:
       artifact_name: release-candidate
       artifact_image_required: true
       upstream_results: ${{ toJSON(needs) }}
-      required_upstream_jobs: build-and-package
+      required_upstream_jobs: '{"build-and-package":"Build and package"}'
 ```
 
 The artifact audit expects one `.tar.gz` release archive. If `artifact_image_required` is true, it also expects one OCI/Docker image archive ending in `.tar`.
