@@ -26,14 +26,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="$(cat VERSION)"
-          grep -Fqx "**Version:** `$VERSION` (also recorded in `VERSION`).  " README.md
-          if grep -Eiq 'continue-on-error:[[:space:]]*true' .github/workflows/security.yml; then
-            echo "::error::Workflow-Security must not tolerate failed steps."
-            exit 1
-          fi
-          grep -Fq 'security-final-gate:' .github/workflows/security.yml
-          grep -Fq 'required_upstream_jobs:' .github/workflows/security.yml
+          python3 - <<'PY'
+          from pathlib import Path
+          version = Path("VERSION").read_text(encoding="utf-8").strip()
+          readme = Path("README.md").read_text(encoding="utf-8")
+          expected = f"**Version:** `{version}` (also recorded in `VERSION`)."
+          if expected not in readme:
+              raise SystemExit("README version metadata does not match VERSION.")
+          security = Path(".github/workflows/security.yml").read_text(encoding="utf-8")
+          if "continue-on-error: true" in security.lower():
+              raise SystemExit("Workflow-Security must not tolerate failed steps.")
+          if "security-final-gate:" not in security or "required_upstream_jobs:" not in security:
+              raise SystemExit("Final fail-closed gate or upstream stage contract is missing.")
+          print(f"Workflow-Security {version}: metadata and fail-closed policy valid.")
+          PY
       - name: Validate workflow YAML syntax
         shell: bash
         run: |
