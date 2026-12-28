@@ -1,6 +1,6 @@
-# Workflow-Security 1.26.2.1
+# Workflow-Security 1.26.3.1
 
-**Version:** `1.26.2.1` (also recorded in `VERSION`).  
+**Version:** `1.26.3.1` (also recorded in `VERSION`).  
 **License:** [Apache License 2.0](LICENSE) (`Apache-2.0`).
 
 Reusable, fail-closed GitHub Actions security workflow. It centralizes source-code and supply-chain checks, optional CodeQL analysis, release-artifact scanning, OpenSSF Scorecard, and Dependency Review.
@@ -19,7 +19,7 @@ Reusable, fail-closed GitHub Actions security workflow. It centralizes source-co
 - OpenSSF Scorecard and pull-request Dependency Review.
 - Optional release archive and OCI image scanning with ClamAV, Trivy, Syft, and Grype.
 
-Every required scanner is enforced by a fail-closed gate. A failed, missing, or skipped required scan fails the reusable workflow. Reports (including SARIF outputs) are uploaded as workflow artifacts. Scorecard publication to the external Scorecard service and CodeQL upload to GitHub code scanning are disabled so the reusable workflow can run with read-only caller permissions. Findings are not automatically deleted or modified.
+Every required scanner is enforced by a fail-closed gate. A failed, missing, or skipped required scan fails the reusable workflow. Reports (including SARIF outputs) are uploaded as workflow artifacts. zizmor SARIF is also uploaded to GitHub code scanning, so callers must grant `security-events: write`. Scorecard publication to the external Scorecard service and CodeQL's direct upload remain disabled. Findings are not automatically deleted or modified.
 
 ## Use from another repository
 
@@ -28,12 +28,14 @@ Call the reusable workflow from a final job that depends on all project jobs. Us
 ```yaml
 jobs:
   security:
+    needs: build-and-test
     permissions:
       actions: read
       contents: read
       pull-requests: read
+      security-events: write
     if: always()
-    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@<NEW_WORKFLOW_SECURITY_SHA>
+    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@<COMMIT_SHA>
     with:
       scan_source: true
       upstream_results: ${{ toJSON(needs) }}
@@ -58,7 +60,8 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@<NEW_WORKFLOW_SECURITY_SHA>
+      security-events: write
+    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@<COMMIT_SHA>
     with:
       scan_source: false
       scan_artifact: true
