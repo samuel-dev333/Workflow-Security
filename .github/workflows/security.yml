@@ -34,6 +34,14 @@ on:
         type: string
         required: false
         default: ""
+      upstream_results:
+        type: string
+        required: false
+        default: "{}"
+      required_upstream_jobs:
+        type: string
+        required: false
+        default: ""
 permissions:
   contents: read
   pull-requests: read
@@ -46,6 +54,7 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+      security-events: write
     steps:
       - name: Checkout complete source history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,6 +87,16 @@ jobs:
           [[ "$eicar_status" -eq 1 ]]
           clamscan --recursive --infected --max-filesize=2G --max-scansize=4G --max-recursion=32 \
             --exclude-dir='^./.git$' --exclude-dir='^./build$' --log=clamav-source-report.txt .
+      - name: OSV recursive dependency vulnerability scan
+        id: osv
+        if: always()
+        continue-on-error: false
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        with:
+          scan-args: |
+            --recursive
+            --allow-no-lockfiles
+            ./
       - name: Trivy source, dependencies, secrets and configuration
         id: trivy
         if: always()
@@ -93,7 +112,8 @@ jobs:
           format: json
           output: trivy-source.json
           version: 0.77.0
-          cache: false
+          cache: true
+          skip-dirs: trivy
           timeout: 40m
       - name: Semgrep security and OWASP analysis
         id: semgrep
@@ -118,16 +138,6 @@ jobs:
         with:
           version: 3.101.0
           extra_args: --results=verified
-      - name: OSV recursive dependency vulnerability scan
-        id: osv
-        if: always()
-        continue-on-error: false
-        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
-        with:
-          scan-args: |
-            --recursive
-            --allow-no-lockfiles
-            ./
       - name: zizmor GitHub Actions audit
         id: zizmor
         if: always()
@@ -138,7 +148,7 @@ jobs:
           persona: auditor
           min-severity: high
           strict-collection: true
-          advanced-security: false
+          advanced-security: true
           annotations: true
       - name: Super-Linter workflow and YAML validation
         id: superlinter
@@ -163,6 +173,7 @@ jobs:
           format: cyclonedx-json
           output-file: workflow-security-source-sbom.cdx.json
           syft-version: v1.58.0
+          syft-args: --exclude ./trivy/**
           artifact-name: workflow-security-source-sbom
           upload-artifact: true
           upload-release-assets: false
@@ -302,7 +313,7 @@ jobs:
           format: json
           output: trivy-artifact-filesystem.json
           version: 0.77.0
-          cache: false
+          cache: true
           timeout: 30m
       - name: Trivy OCI image scan
         id: trivy_image
@@ -414,14 +425,25 @@ jobs:
           languages: ${{ inputs.codeql_languages }}
           build-mode: ${{ inputs.codeql_build_mode }}
       - name: Run project-specific CodeQL build
-        if: inputs.codeql_build_mode == 'manual'
         env:
+          BUILD_MODE: ${{ inputs.codeql_build_mode }}
           BUILD_COMMAND: ${{ inputs.codeql_build_command }}
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$BUILD_COMMAND"
-          bash -euo pipefail -c "$BUILD_COMMAND"
+          case "$BUILD_MODE" in
+            manual)
+              test -n "$BUILD_COMMAND"
+              bash -euo pipefail -c "$BUILD_COMMAND"
+              ;;
+            autobuild)
+              echo "CodeQL autobuild mode selected; no manual build command is required."
+              ;;
+            *)
+              echo "::error::Unsupported CodeQL build mode: $BUILD_MODE"
+              exit 1
+              ;;
+          esac
       - name: Analyze with CodeQL without upload permissions
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
@@ -429,20 +451,16 @@ jobs:
           output: codeql-results
           upload: false
       - name: Upload CodeQL SARIF report
-        if: always() && hashFiles('codeql-results/**/*.sarif') != ''
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: workflow-security-codeql-results
           path: codeql-results
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
 
   scorecard:
     name: OpenSSF Scorecard
-    if: >-
-      github.event_name == 'branch_protection_rule' ||
-      (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch) ||
-      (github.event_name == 'schedule' && github.event.schedule == '15 14 * * 0')
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -457,11 +475,12 @@ jobs:
           results_format: sarif
           publish_results: false
       - name: Upload Scorecard SARIF
-        if: ${{ always() && hashFiles('results.sarif') != '' }}
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: workflow-security-scorecard-results
           path: results.sarif
+          if-no-files-found: error
           retention-days: 5
   dependency-review:
     name: Dependency Review
@@ -478,3 +497,78 @@ jobs:
           show-patched-versions: true
           base-ref: ${{ github.event.pull_request.base.sha }}
           head-ref: ${{ github.event.pull_request.head.sha }}
+
+  security-final-gate:
+    name: Final fail-closed security and pipeline gate
+    needs:
+      - source-security
+      - artifact-security
+      - codeql
+      - scorecard
+      - dependency-review
+    if: always()
+    runs-on: ubuntu-26.04
+    permissions: {}
+    steps:
+      - name: Reject failed, missing, or skipped required stages
+        shell: bash
+        env:
+          SOURCE_ENABLED: ${{ inputs.scan_source }}
+          ARTIFACT_ENABLED: ${{ inputs.scan_artifact }}
+          IMAGE_REQUIRED: ${{ inputs.artifact_image_required }}
+          CODEQL_ENABLED: ${{ inputs.enable_codeql }}
+          EVENT_NAME: ${{ github.event_name }}
+          SOURCE_RESULT: ${{ needs.source-security.result }}
+          ARTIFACT_RESULT: ${{ needs.artifact-security.result }}
+          CODEQL_RESULT: ${{ needs.codeql.result }}
+          SCORECARD_RESULT: ${{ needs.scorecard.result }}
+          DEPENDENCY_REVIEW_RESULT: ${{ needs.dependency-review.result }}
+          UPSTREAM_RESULTS: ${{ inputs.upstream_results }}
+          REQUIRED_UPSTREAM_JOBS: ${{ inputs.required_upstream_jobs }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          expected = {"scorecard": os.environ["SCORECARD_RESULT"]}
+          if os.environ["SOURCE_ENABLED"].lower() == "true":
+              expected["source-security"] = os.environ["SOURCE_RESULT"]
+          if os.environ["ARTIFACT_ENABLED"].lower() == "true":
+              expected["artifact-security"] = os.environ["ARTIFACT_RESULT"]
+          if os.environ["CODEQL_ENABLED"].lower() == "true":
+              expected["codeql"] = os.environ["CODEQL_RESULT"]
+          if os.environ["EVENT_NAME"] == "pull_request":
+              expected["dependency-review"] = os.environ["DEPENDENCY_REVIEW_RESULT"]
+
+          failed = []
+          for name, result in expected.items():
+              print(f"SECURITY_STAGE {name}={result}")
+              if result != "success":
+                  failed.append(f"{name} ended as {result}, expected success")
+
+          try:
+              upstream = json.loads(os.environ.get("UPSTREAM_RESULTS", "{}") or "{}")
+          except json.JSONDecodeError as exc:
+              print(f"::error::Invalid upstream results JSON: {exc}")
+              sys.exit(1)
+
+          required = [
+              item.strip()
+              for item in os.environ.get("REQUIRED_UPSTREAM_JOBS", "").split(",")
+              if item.strip()
+          ]
+          for name in required:
+              result = upstream.get(name, {}).get("result")
+              print(f"UPSTREAM_STAGE {name}={result}")
+              if result != "success":
+                  failed.append(f"upstream job {name} ended as {result}, expected success")
+
+          if failed:
+              for message in failed:
+                  print(f"::error::{message}")
+              sys.exit(1)
+
+          print("All required project and Workflow-Security stages completed successfully.")
+          PY

@@ -1,6 +1,6 @@
-# Workflow-Security 1.26.1.1
+# Workflow-Security 1.26.2.1
 
-**Version:** `1.26.1.1` (also recorded in `VERSION`).  
+**Version:** `1.26.2.1` (also recorded in `VERSION`).  
 **License:** [Apache License 2.0](LICENSE) (`Apache-2.0`).
 
 Reusable, fail-closed GitHub Actions security workflow. It centralizes source-code and supply-chain checks, optional CodeQL analysis, release-artifact scanning, OpenSSF Scorecard, and Dependency Review.
@@ -23,7 +23,7 @@ Every required scanner is enforced by a fail-closed gate. A failed, missing, or 
 
 ## Use from another repository
 
-Call the reusable workflow from a job in the repository's workflow file. Pin the reference to a commit SHA:
+Call the reusable workflow from a final job that depends on all project jobs. Use `if: always()` so the audit still runs after a failed or skipped prerequisite, and pass the upstream job results so Workflow-Security can reject anything required that did not finish successfully. Pin the reference to a commit SHA:
 
 ```yaml
 jobs:
@@ -32,9 +32,12 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@6c41ebd87a6d6864a5bbea1e5bae7b82075505c7
+    if: always()
+    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@<NEW_WORKFLOW_SECURITY_SHA>
     with:
       scan_source: true
+      upstream_results: ${{ toJSON(needs) }}
+      required_upstream_jobs: build-and-test
 ```
 
 The caller workflow controls when the audit runs (push, pull request, schedule, or manual dispatch).
@@ -55,12 +58,14 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@6c41ebd87a6d6864a5bbea1e5bae7b82075505c7
+    uses: samuel-dev333/Workflow-Security/.github/workflows/security.yml@<NEW_WORKFLOW_SECURITY_SHA>
     with:
       scan_source: false
       scan_artifact: true
       artifact_name: release-candidate
       artifact_image_required: true
+      upstream_results: ${{ toJSON(needs) }}
+      required_upstream_jobs: build-and-package
 ```
 
 The artifact audit expects one `.tar.gz` release archive. If `artifact_image_required` is true, it also expects one OCI/Docker image archive ending in `.tar`.

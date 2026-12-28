@@ -12,12 +12,49 @@ on:
 permissions: {}
 
 jobs:
+  repository-preflight:
+    name: Project preflight before security
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate version metadata and fail-closed policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(cat VERSION)"
+          grep -Fqx "**Version:** `$VERSION` (also recorded in `VERSION`).  " README.md
+          if grep -Eiq 'continue-on-error:[[:space:]]*true' .github/workflows/security.yml; then
+            echo "::error::Workflow-Security must not tolerate failed steps."
+            exit 1
+          fi
+          grep -Fq 'security-final-gate:' .github/workflows/security.yml
+          grep -Fq 'required_upstream_jobs:' .github/workflows/security.yml
+      - name: Validate workflow YAML syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby -e 'require "yaml"; ARGV.each { |file| YAML.load_file(file, aliases: true); puts "#{file}: valid YAML" }' \
+            .github/workflows/security.yml \
+            .github/workflows/validate.yml \
+            .github/workflows/athena.yml
+
   centralized-security:
-    name: Self-audit with Workflow-Security
+    name: Final self-audit with Workflow-Security
+    needs:
+      - repository-preflight
+    if: always()
     permissions:
       actions: read
       contents: read
       pull-requests: read
+      security-events: write
     uses: ./.github/workflows/security.yml
     with:
       scan_source: true
+      upstream_results: ${{ toJSON(needs) }}
+      required_upstream_jobs: repository-preflight
