@@ -4,31 +4,31 @@ on:
     inputs:
       scan_source:
         type: boolean
-        required: false
+        required: true
         default: true
       scan_artifact:
         type: boolean
-        required: false
-        default: false
+        required: true
+        default: true
       artifact_name:
         type: string
-        required: false
+        required: true
         default: ""
       artifact_image_required:
         type: boolean
-        required: false
-        default: false
+        required: true
+        default: true
       trivy_ignore_file:
         type: string
-        required: false
+        required: true
         default: ""
       enable_codeql:
         type: boolean
-        required: false
-        default: false
+        required: true
+        default: true
       codeql_languages:
         type: string
-        required: false
+        required: true
         default: cpp
       codeql_build_mode:
         type: string
