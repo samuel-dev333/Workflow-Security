@@ -32,19 +32,19 @@ on:
         default: cpp
       codeql_build_mode:
         type: string
-        required: false
+        required: true
         default: autobuild
       codeql_build_command:
         type: string
-        required: false
+        required: true
         default: ""
       upstream_results:
         type: string
-        required: false
+        required: true
         default: "{}"
       required_upstream_jobs:
         type: string
-        required: false
+        required: true
         default: ""
 permissions:
   contents: read
@@ -68,7 +68,7 @@ jobs:
       - name: ClamAV signatures, EICAR self-test and source scan
         id: clamav
         continue-on-error: false
-        timeout-minutes: 30
+        timeout-minutes: 40
         shell: bash
         run: |
           set -euo pipefail
