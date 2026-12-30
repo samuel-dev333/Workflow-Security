@@ -258,29 +258,36 @@ jobs:
           from pathlib import PurePosixPath
           root = pathlib.Path("candidate")
           archives = sorted(root.rglob("*.tar.gz"))
-          if len(archives) != 1:
-              raise SystemExit(f"Expected one .tar.gz archive, found {len(archives)}")
+          if not archives or len(archives) > 16:
+              raise SystemExit(f"Expected 1 to 16 .tar.gz archives, found {len(archives)}")
+          unpacked = root / "unpacked"
+          unpacked.mkdir(parents=True, exist_ok=True)
+          extracted_paths = set()
           for item in archives:
               with tarfile.open(item, "r:gz") as archive:
                   members = archive.getmembers()
                   if not members or len(members) > 200000:
-                      raise SystemExit("Archive empty or has too many entries")
+                      raise SystemExit(f"Archive empty or has too many entries: {item.name}")
                   seen, total = set(), 0
                   for member in members:
                       path = PurePosixPath(member.name)
-                      if path.is_absolute() or ".." in path.parts or member.name in seen:
+                      normalized = path.as_posix().rstrip("/")
+                      if path.is_absolute() or ".." in path.parts or normalized in seen:
                           raise SystemExit(f"Unsafe or duplicate archive path: {member.name}")
-                      seen.add(member.name)
+                      if normalized in extracted_paths:
+                          raise SystemExit(f"Archive path collides across packages: {member.name}")
+                      seen.add(normalized)
+                      extracted_paths.add(normalized)
                       total += max(member.size, 0)
                       if total > 2 * 1024 * 1024 * 1024:
-                          raise SystemExit("Archive exceeds 2 GiB uncompressed limit")
+                          raise SystemExit(f"Archive exceeds 2 GiB uncompressed limit: {item.name}")
                       if member.issym() or member.islnk():
                           link = PurePosixPath(member.linkname)
                           if link.is_absolute() or ".." in link.parts:
                               raise SystemExit(f"Unsafe archive link: {member.name}")
                       elif not (member.isfile() or member.isdir()):
                           raise SystemExit(f"Unsupported archive entry: {member.name}")
-                  archive.extractall("candidate/unpacked", filter="data")
+                  archive.extractall(unpacked, filter="data")
           images = sorted(p for p in root.rglob("*.tar") if "unpacked" not in p.parts)
           required = os.environ["IMAGE_REQUIRED"].lower() == "true"
           if required and len(images) != 1:
