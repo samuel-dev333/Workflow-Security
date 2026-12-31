@@ -326,6 +326,26 @@ jobs:
           version: v0.77.0
           cache: true
           timeout: 30m
+      - name: Load verified OCI image archive
+        id: load_image
+        if: ${{ inputs.artifact_image_required }}
+        continue-on-error: false
+        shell: bash
+        env:
+          IMAGE_PATH: ${{ steps.archive.outputs.image_path }}
+        run: |
+          set -euo pipefail
+          test -n "$IMAGE_PATH"
+          test -s "$IMAGE_PATH"
+          load_output="$(docker load --input "$IMAGE_PATH")"
+          printf '%s\\n' "$load_output"
+          image_ref="$(printf '%s\\n' "$load_output" | sed -nE 's/^Loaded image: (.+)$/\\1/p' | tail -n 1)"
+          if [[ -z "$image_ref" ]]; then
+            echo "::error::Docker did not report a tagged image after loading the OCI archive."
+            exit 1
+          fi
+          docker image inspect "$image_ref" >/dev/null
+          printf 'image_ref=%s\\n' "$image_ref" >> "$GITHUB_OUTPUT"
       - name: Trivy OCI image scan
         id: trivy_image
         if: ${{ inputs.artifact_image_required }}
@@ -333,7 +353,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
-          input: ${{ steps.archive.outputs.image_path }}
+          image-ref: ${{ steps.load_image.outputs.image_ref }}
           scanners: vuln,misconfig,secret,license
           severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
           ignore-unfixed: false
