@@ -1,6 +1,6 @@
-# Workflow-Security 1.26.6.7
+# Workflow-Security 1.26.6.8
 
-**Version:** `1.26.6.7` (also recorded in `VERSION`).  
+**Version:** `1.26.6.8` (also recorded in `VERSION`).  
 **License:** [Apache License 2.0](LICENSE) (`Apache-2.0`).
 
 Reusable, fail-closed GitHub Actions security workflow. It centralizes source-code and supply-chain checks, optional CodeQL analysis, release-artifact scanning, OpenSSF Scorecard, and Dependency Review.
