@@ -316,7 +316,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
-          scan-ref: candidate/unpacked
+          scan-ref: candidate
           scanners: vuln,misconfig,secret,license
           severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
           ignore-unfixed: false
@@ -369,7 +369,7 @@ jobs:
         continue-on-error: false
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          path: candidate/unpacked
+          path: candidate
           format: cyclonedx-json
           output-file: workflow-security-artifact-sbom.cdx.json
           syft-version: v1.58.0
