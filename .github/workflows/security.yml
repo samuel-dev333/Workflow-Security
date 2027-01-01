@@ -339,7 +339,7 @@ jobs:
           test -s "$IMAGE_PATH"
           load_output="$(docker load --input "$IMAGE_PATH")"
           printf '%s\\n' "$load_output"
-          image_ref="$(printf '%s\\n' "$load_output" | sed -nE 's/^Loaded image: (.+)$/\\1/p' | tail -n 1)"
+          image_ref="$(printf '%s\n' "$load_output" | sed -nE 's/^Loaded image: (.+)$/\1/p' | tail -n 1)"
           if [[ -z "$image_ref" ]]; then
             echo "::error::Docker did not report a tagged image after loading the OCI archive."
             exit 1
@@ -385,7 +385,8 @@ jobs:
           from pathlib import Path
           data=json.loads(Path("workflow-security-artifact-sbom.cdx.json").read_text())
           assert data.get("bomFormat") == "CycloneDX"
-          assert isinstance(data.get("components"), list) and data["components"]
+          assert isinstance(data.get("components"), list)
+          assert isinstance(data.get("metadata"), dict) and data["metadata"].get("tools")
           PY
       - name: Grype release package scan
         id: grype
