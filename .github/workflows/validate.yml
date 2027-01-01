@@ -57,16 +57,16 @@ jobs:
     permissions:
       actions: read
       contents: read
-      pull-requests: read
+      pull-requests: write
       security-events: write
     uses: ./.github/workflows/security.yml
     with:
       scan_source: true
-      scan_artifact: false
+      scan_artifact: true
       artifact_name: ""
       artifact_image_required: false
       trivy_ignore_file: ""
-      enable_codeql: false
+      enable_codeql: true
       codeql_languages: cpp
       codeql_build_mode: autobuild
       codeql_build_command: ""
