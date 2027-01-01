@@ -328,7 +328,7 @@ jobs:
           timeout: 30m
       - name: Load verified OCI image archive
         id: load_image
-        if: ${{ inputs.artifact_image_required }}
+        if: steps.archive.outcome == 'success' && inputs.artifact_image_required
         continue-on-error: false
         shell: bash
         env:
@@ -348,7 +348,7 @@ jobs:
           printf 'image_ref=%s\n' "$image_ref" >> "$GITHUB_OUTPUT"
       - name: Trivy OCI image scan
         id: trivy_image
-        if: ${{ inputs.artifact_image_required }}
+        if: steps.load_image.outcome == 'success'
         continue-on-error: false
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -365,7 +365,7 @@ jobs:
           timeout: 30m
       - name: Generate release package CycloneDX SBOM
         id: sbom
-        if: always()
+        if: steps.archive.outcome == 'success'
         continue-on-error: false
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
