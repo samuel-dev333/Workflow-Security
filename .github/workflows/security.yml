@@ -338,14 +338,14 @@ jobs:
           test -n "$IMAGE_PATH"
           test -s "$IMAGE_PATH"
           load_output="$(docker load --input "$IMAGE_PATH")"
-          printf '%s\\n' "$load_output"
+          printf '%s\n' "$load_output"
           image_ref="$(printf '%s\n' "$load_output" | sed -nE 's/^Loaded image: (.+)$/\1/p' | tail -n 1)"
           if [[ -z "$image_ref" ]]; then
             echo "::error::Docker did not report a tagged image after loading the OCI archive."
             exit 1
           fi
           docker image inspect "$image_ref" >/dev/null
-          printf 'image_ref=%s\\n' "$image_ref" >> "$GITHUB_OUTPUT"
+          printf 'image_ref=%s\n' "$image_ref" >> "$GITHUB_OUTPUT"
       - name: Trivy OCI image scan
         id: trivy_image
         if: ${{ inputs.artifact_image_required }}
@@ -384,9 +384,14 @@ jobs:
           import json
           from pathlib import Path
           data=json.loads(Path("workflow-security-artifact-sbom.cdx.json").read_text())
-          assert data.get("bomFormat") == "CycloneDX"
-          assert isinstance(data.get("components"), list)
-          assert isinstance(data.get("metadata"), dict) and data["metadata"].get("tools")
+          assert data.get("bomFormat") == "CycloneDX", "SBOM is not CycloneDX"
+          components = data.get("components", [])
+          assert isinstance(components, list), "SBOM components must be an array when present"
+          metadata = data.get("metadata")
+          assert isinstance(metadata, dict), "SBOM metadata is missing"
+          tools = metadata.get("tools", {})
+          tool_components = tools.get("components", []) if isinstance(tools, dict) else tools
+          assert isinstance(tool_components, list) and tool_components, "SBOM generator metadata is missing"
           PY
       - name: Grype release package scan
         id: grype
@@ -518,7 +523,7 @@ jobs:
           retention-days: 5
   dependency-review:
     name: Dependency Review
-    if: github.event_name == 'pull_request'
+    if: always()
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -529,8 +534,8 @@ jobs:
         with:
           fail-on-severity: high
           show-patched-versions: true
-          base-ref: ${{ github.event.pull_request.base.sha }}
-          head-ref: ${{ github.event.pull_request.head.sha }}
+          base-ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || github.event.repository.default_branch) }}
+          head-ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
   security-final-gate:
     name: Final fail-closed security and pipeline gate
@@ -579,8 +584,7 @@ jobs:
               expected["artifact-security"] = os.environ["ARTIFACT_RESULT"]
           if os.environ["CODEQL_ENABLED"].lower() == "true":
               expected["codeql"] = os.environ["CODEQL_RESULT"]
-          if os.environ["EVENT_NAME"] == "pull_request":
-              expected["dependency-review"] = os.environ["DEPENDENCY_REVIEW_RESULT"]
+          expected["dependency-review"] = os.environ["DEPENDENCY_REVIEW_RESULT"]
 
           failed = []
           for name, result in expected.items():
