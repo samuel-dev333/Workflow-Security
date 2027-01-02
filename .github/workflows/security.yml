@@ -300,7 +300,7 @@ jobs:
           PY
       - name: ClamAV release package scan
         id: clamav
-        if: always()
+        if: steps.archive.outcome == 'success'
         continue-on-error: false
         run: |
           set -euo pipefail
@@ -311,7 +311,7 @@ jobs:
           clamscan --recursive --infected --max-filesize=2G --max-scansize=8G --max-recursion=32 candidate
       - name: Trivy release filesystem scan
         id: trivy_fs
-        if: always()
+        if: steps.archive.outcome == 'success'
         continue-on-error: false
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
